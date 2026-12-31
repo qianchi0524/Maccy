@@ -53,18 +53,29 @@ jobs:
 
       - name: Build Release Maccy.app (arm64, ad-hoc signed)
         run: |
-          xcodebuild build \
-            -project Maccy.xcodeproj \
-            -scheme Maccy \
-            -configuration Release \
-            -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath build \
-            DEVELOPMENT_TEAM="" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES \
-            ENABLE_HARDENED_RUNTIME=NO
+          build_release() {
+            xcodebuild build \
+              -project Maccy.xcodeproj \
+              -scheme Maccy \
+              -configuration Release \
+              -destination 'platform=macOS,arch=arm64' \
+              -derivedDataPath build \
+              DEVELOPMENT_TEAM="" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="-" \
+              CODE_SIGNING_REQUIRED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              ENABLE_HARDENED_RUNTIME=NO \
+              "$@"
+          }
+          # Swift 6.3.3 (Xcode 26.6) hits an EarlyPerfInliner crash in FloatingPanel.deinit under default WMO -O.
+          if ! build_release SWIFT_COMPILATION_MODE=singlefile; then
+            echo "singlefile -O failed; retrying with -Osize..."
+            if ! build_release SWIFT_COMPILATION_MODE=singlefile SWIFT_OPTIMIZATION_LEVEL=-Osize; then
+              echo "-Osize failed; retrying with -Onone..."
+              build_release SWIFT_COMPILATION_MODE=singlefile SWIFT_OPTIMIZATION_LEVEL=-Onone
+            fi
+          fi
 
       - name: Package Maccy.app.zip
         run: |
