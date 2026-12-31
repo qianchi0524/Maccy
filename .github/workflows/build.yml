@@ -61,7 +61,7 @@ jobs:
             DEVELOPMENT_TEAM="" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
-            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             ENABLE_HARDENED_RUNTIME=NO
 
@@ -82,7 +82,7 @@ jobs:
               DEVELOPMENT_TEAM="" \
               CODE_SIGN_STYLE=Manual \
               CODE_SIGN_IDENTITY="-" \
-              CODE_SIGN_REQUIRED=NO \
+              CODE_SIGNING_REQUIRED=NO \
               AD_HOC_CODE_SIGNING_ALLOWED=YES \
               ENABLE_HARDENED_RUNTIME=NO \
               "$@"

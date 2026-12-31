@@ -67,6 +67,7 @@ struct ToolbarButton<Label: View>: View {
 struct ToolbarView: View {
   @State private var appState = AppState.shared
   @State private var editingItem: HistoryItemDecorator?
+  @State private var isExtractingText = false
 
   @Namespace var unionNamespace
 
@@ -118,15 +119,26 @@ struct ToolbarView: View {
       if !appState.navigator.selection.isEmpty {
         Spacer()
 
-        if selectedImageItem != nil {
+        if let selectedImageItem {
           ToolbarButton {
-            guard let selectedImageText else { return }
-            Clipboard.shared.copyInMaccy(selectedImageText)
+            if let selectedImageText {
+              Clipboard.shared.copyInMaccy(selectedImageText)
+              return
+            }
+            guard !isExtractingText else { return }
+            isExtractingText = true
+            let item = selectedImageItem.item
+            Task {
+              defer { isExtractingText = false }
+              if let text = await item.recognizeTextNow() {
+                Clipboard.shared.copyInMaccy(text)
+              }
+            }
           } label: {
             Image(systemName: "text.viewfinder")
           }
           .shortcutKeyHelp(key: "CopyExtractedText", tableName: "PreviewItemView")
-          .disabled(selectedImageText == nil)
+          .disabled(isExtractingText)
         }
 
         ToolbarButton {

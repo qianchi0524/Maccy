@@ -277,6 +277,33 @@ class HistoryItem {
       .compactMap { $0.value }
   }
 
+  @MainActor
+  func recognizeTextNow() async -> String? {
+    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !trimmedTitle.isEmpty {
+      return title
+    }
+
+    let pasteboardImageData = contentData(Self.imageTypes)
+    let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
+    guard pasteboardImageData != nil || universalClipboardImageURL != nil else {
+      return nil
+    }
+
+    if let recognizedText = await Self.recognizeText(
+      imageData: pasteboardImageData,
+      fileURL: universalClipboardImageURL
+    ) {
+      let trimmed = recognizedText.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !trimmed.isEmpty {
+        self.title = recognizedText
+        return recognizedText
+      }
+    }
+
+    return nil
+  }
+
   nonisolated private static let textRecognitionQueue = DispatchQueue(
     label: "org.p0deje.Maccy.textRecognition",
     qos: .utility

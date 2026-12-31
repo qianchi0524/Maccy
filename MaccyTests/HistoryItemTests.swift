@@ -171,7 +171,9 @@ extension SharedStateTests {
 
     @Test("Image skips automatic OCR when disabled")
     func imageSkipsAutomaticOCRWhenDisabled() async throws {
+      let original = Defaults[.recognizeImageText]
       Defaults[.recognizeImageText] = false
+      defer { Defaults[.recognizeImageText] = original }
       let item = historyItem(textImage("Hello Maccy"))
       try await Task.sleep(for: .milliseconds(300))
       #expect(item.title == "")
@@ -179,8 +181,9 @@ extension SharedStateTests {
 
     @Test("Image title becomes the recognized text")
     func imageTitleBecomesRecognizedText() async throws {
+      let original = Defaults[.recognizeImageText]
       Defaults[.recognizeImageText] = true
-      defer { Defaults[.recognizeImageText] = false }
+      defer { Defaults[.recognizeImageText] = original }
       let item = historyItem(textImage("Hello Maccy"))
       let deadline = ContinuousClock.now + .seconds(10)
       while item.title.isEmpty && ContinuousClock.now < deadline {
