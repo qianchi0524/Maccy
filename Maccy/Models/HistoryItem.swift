@@ -108,12 +108,14 @@ class HistoryItem {
     let pasteboardImageData = contentData(Self.imageTypes)
     let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
     guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
-      Task {
-        if let recognizedText = await Self.recognizeText(
-          imageData: pasteboardImageData,
-          fileURL: universalClipboardImageURL
-        ) {
-          self.title = recognizedText
+      if Defaults[.recognizeImageText] {
+        Task {
+          if let recognizedText = await Self.recognizeText(
+            imageData: pasteboardImageData,
+            fileURL: universalClipboardImageURL
+          ) {
+            self.title = recognizedText
+          }
         }
       }
       return ""

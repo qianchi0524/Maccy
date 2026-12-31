@@ -231,6 +231,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   override var canBecomeKey: Bool {
     return true
   }
+
+  // Work around Swift 6.2/6.3 EarlyPerfInliner crash on synthesized generic NSPanel deinit.
+  @inline(never)
+  nonisolated deinit {}
 }
 
 private struct FloatingPanelRootView<Content: View>: View {
