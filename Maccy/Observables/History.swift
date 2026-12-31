@@ -212,6 +212,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         }
       }
       deleteFromStorage(existingHistoryItem)
+      sessionLog.removeValues { $0 == existingHistoryItem }
     } else {
       Task {
         Notifier.notify(body: item.title, sound: .write)
@@ -371,6 +372,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func deleteContents(of item: HistoryItem) {
     item.contents.forEach(Storage.shared.context.delete)
+  }
+
+  @MainActor
+  func cleanupPreviewImages() {
+    for item in items {
+      item.cleanupPreviewImage()
+    }
   }
 
   @MainActor
