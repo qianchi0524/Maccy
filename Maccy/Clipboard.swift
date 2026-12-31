@@ -196,9 +196,10 @@ class Clipboard {
     // - https://github.com/p0deje/Maccy/issues/78
     // - https://github.com/p0deje/Maccy/issues/472
     var contents = [HistoryItemContent]()
+    let enabledImageTypes = enabledTypes.intersection(StorageType.images.types)
     pasteboard.pasteboardItems?.forEach({ item in
       var types = Set(item.types)
-      if types.contains(.string) && isEmptyString(item) && !richText(item) {
+      if types.contains(.string), types.isDisjoint(with: enabledImageTypes), isEmptyString(item), !richText(item) {
         return
       }
 
@@ -280,19 +281,13 @@ class Clipboard {
   }
 
   private func richText(_ item: NSPasteboardItem) -> Bool {
-    if let rtf = item.data(forType: .rtf) {
-      if let attributedString = NSAttributedString(rtf: rtf, documentAttributes: nil) {
-        return !attributedString.string.isEmpty
-      }
+    if let rtf = item.data(forType: .rtf),
+       let attributedString = NSAttributedString(rtf: rtf, documentAttributes: nil),
+       !attributedString.string.isEmpty {
+      return true
     }
 
-    if let html = item.data(forType: .html) {
-      if let attributedString = NSAttributedString(html: html, documentAttributes: nil) {
-        return !attributedString.string.isEmpty
-      }
-    }
-
-    return false
+    return item.data(forType: .html).flatMap(HTMLTextExtractor.extract(from:)) != nil
   }
 
   // Some applications requires window be unfocused and focused back to sync the clipboard.

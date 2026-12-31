@@ -26,6 +26,28 @@ private let stringTitleCases: [(input: String, title: String)] = [
   ("\tfoo\tbar\t", "⇥foo⇥bar⇥")
 ]
 
+private let htmlTextCases: [(html: String, expected: String?)] = [
+  ("before <img src='https://example.invalid/photo.jpg'> after", "before after"),
+  ("<img src='https://example.invalid/photo.jpg' alt='ignored'>", nil),
+  ("<HEAD><title>Hidden</title><link href='https://example.invalid'></HEAD>shown", "shown"),
+  ("a<!-- hidden > --><ScRiPt>if (a < b) run()</script><style>url(hidden)</STYLE>b", "ab"),
+  ("<div> &nbsp; </div>", nil),
+  ("&amp; &#123; &#x1F600; &lt;b&gt; &unknown; &amp;lt;", "& { \u{1F600} <b> &unknown; &lt;"),
+  ("&copy;&nbsp;&mdash;&hellip;&euro;&#128;", "©\u{A0}—…€€"),
+  ("&#0;&#xD800;&#1114112;&#999999999999;", String(repeating: "\u{FFFD}", count: 4)),
+  ("<div>one<br><br/>two</div> \n<p>three</p><div>four</div>", "one\ntwo\nthree\nfour"),
+  ("<table><tr><th>A</th><td>B</td></tr><tr><td>C</td></tr></table>", "A\tB\nC"),
+  ("  one \t \r\n two   <pre>  three\n\tfour  </pre>five ", "one two\n  three\n\tfour  \nfive"),
+  ("<a title=\"x > y\">foo</a>", "foo"),
+  ("a < b", "a < b"),
+  ("before <a title='unfinished>", "before"),
+  ("<div>open <b>text", "open text"),
+  ("before<!-- no end", "before"),
+  ("before<script>if (a < b)", "before"),
+  ("<style>unclosed", nil),
+  ("<head>unclosed", nil)
+]
+
 private let objectReplacementTitleCases: [(input: String, title: String)] = [
   ("\u{FFFC}foo\u{FFFC}bar\u{FFFC}", "foobar"),
   ("\u{FFFC}\u{FFFC}", "")
@@ -67,6 +89,66 @@ extension SharedStateTests {
     func titleWithHTML() {
       let html = "<a href='#'>foo</a>".data(using: .utf8)
       #expect(historyItem(html, .html).title == "foo")
+    }
+
+    @Test("HTML previews preserve the original bytes", arguments: htmlTextCases)
+    func htmlPreview(html: String, expected: String?) {
+      let data = Data(html.utf8)
+      let item = historyItem(data, .html)
+      #expect(item.htmlText == expected)
+      #expect(item.previewableText == (expected ?? ""))
+      #expect(item.htmlData == data)
+    }
+
+    @Test("HTML byte order marks take precedence over meta charset")
+    func htmlByteOrderMarks() throws {
+      let html = "<meta charset=windows-1252><p>café</p>"
+      let encodings: [(String.Encoding, [UInt8])] = [
+        (.utf8, [0xEF, 0xBB, 0xBF]), (.utf16LittleEndian, [0xFF, 0xFE]), (.utf16BigEndian, [0xFE, 0xFF])
+      ]
+      for (encoding, prefix) in encodings {
+        let data = try #require(html.data(using: encoding))
+        #expect(HTMLTextExtractor.extract(from: Data(prefix) + data) == "café")
+      }
+    }
+
+    @Test("HTML charset declarations override valid UTF-8", arguments: [
+      "<meta charset=\"windows-1252\">",
+      "<META CHARSET=windows-1252>",
+      "<meta content='text/html; charset=windows-1252' HTTP-EQUIV=Content-Type>"
+    ])
+    func htmlDeclaredCharset(meta: String) {
+      let data = Data(meta.utf8) + Data([0xC2, 0xA3])
+      #expect(HTMLTextExtractor.extract(from: data) == "Â£")
+    }
+
+    @Test("HTML falls back to Windows-1252 for invalid UTF-8")
+    func htmlFallbackCharset() {
+      #expect(HTMLTextExtractor.extract(from: Data([0x80])) == "€")
+    }
+
+    @Test("Plain text and RTF take precedence over HTML")
+    func htmlPreviewPrecedence() throws {
+      let item = historyItem(Data("<p>HTML</p>".utf8), .html)
+      let rich = NSAttributedString(string: "rich")
+      let data = try #require(rich.rtf(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]))
+      item.contents.append(HistoryItemContent(type: NSPasteboard.PasteboardType.rtf.rawValue, value: data))
+      #expect(item.previewableText == "rich")
+      let plain = HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data("plain".utf8))
+      item.contents.append(plain)
+      #expect(item.previewableText == "plain")
+      let url = URL(fileURLWithPath: "/tmp/file.txt")
+      item.contents.append(HistoryItemContent(type: NSPasteboard.PasteboardType.fileURL.rawValue,
+                                              value: url.dataRepresentation))
+      #expect(item.previewableText == url.absoluteString)
+    }
+
+    @Test("Image bytes alone suppress HTML fallback even when the image cannot decode")
+    func htmlWithImage() {
+      let item = historyItem(Data("<b>HTML</b>".utf8), .html)
+      item.contents.append(HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: Data([0])))
+      item.title = "recognized"
+      #expect(item.previewableText == "recognized")
     }
 
     @Test("Image has an empty title")

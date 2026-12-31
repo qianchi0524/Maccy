@@ -57,8 +57,41 @@ extension SharedStateTests {
       let html = "<a href='#'>foo</a>".data(using: .utf8)
       let itemDecorator = historyItemDecorator(html, .html)
       #expect(itemDecorator.title == "foo")
+      #expect(itemDecorator.hasRichText)
+      #expect(itemDecorator.previewText.string == "foo")
       #expect(itemDecorator.previewImage == nil)
       #expect(itemDecorator.thumbnailImage == nil)
+    }
+
+    @Test("Stored HTML previews work without generating a title")
+    func storedHTML() {
+      let decorator = storedHTMLDecorator("before <img src='https://example.invalid/a'> after")
+      #expect(decorator.hasRichText)
+      #expect(decorator.previewText.string == "before after")
+    }
+
+    @Test("Plain text takes precedence over stored HTML")
+    func storedHTMLWithText() {
+      let plain = HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data("plain".utf8))
+      let decorator = storedHTMLDecorator("<b>HTML</b>", with: [plain])
+      #expect(decorator.hasRichText)
+      #expect(decorator.previewText.string == "plain")
+    }
+
+    @Test("Stored image previews use the recognized title instead of HTML")
+    func storedHTMLWithImage() throws {
+      let bytes = try #require(NSImage(named: "NSInfo")?.tiffRepresentation)
+      let image = HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: bytes)
+      let decorator = storedHTMLDecorator("<b>HTML</b>", with: [image])
+      #expect(decorator.hasRichText)
+      #expect(decorator.previewText.string == "stored title")
+    }
+
+    @Test("Malformed HTML still advertises rich text")
+    func malformedHTML() {
+      let decorator = storedHTMLDecorator("<script>unclosed")
+      #expect(decorator.hasRichText)
+      #expect(decorator.previewText.string == "stored title")
     }
 
     @Test("Image")
@@ -130,6 +163,19 @@ extension SharedStateTests {
       #expect(itemDecorator.attributedTitle == expectedTitle)
       itemDecorator.highlight("", [])
       #expect(itemDecorator.attributedTitle == nil)
+    }
+
+    private func storedHTMLDecorator(
+      _ html: String,
+      with contents: [HistoryItemContent] = []
+    ) -> HistoryItemDecorator {
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.title = "stored title"
+      item.contents = contents + [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.html.rawValue, value: Data(html.utf8))
+      ]
+      return HistoryItemDecorator(item)
     }
 
     private func historyItemDecorator(

@@ -149,8 +149,8 @@ class HistoryItem {
       text
     } else if let rtf = rtf, !rtf.string.isEmpty {
       rtf.string
-    } else if let html = html, !html.string.isEmpty {
-      html.string
+    } else if contentData(Self.imageTypes) == nil, let htmlText {
+      htmlText
     } else {
       title
     }
@@ -166,13 +166,7 @@ class HistoryItem {
   }
 
   var htmlData: Data? { contentData([.html]) }
-  var html: NSAttributedString? {
-    guard let data = htmlData else {
-      return nil
-    }
-
-    return NSAttributedString(html: data, documentAttributes: nil)
-  }
+  var htmlText: String? { htmlData.flatMap(HTMLTextExtractor.extract(from:)) }
 
   var imageData: Data? {
     var data: Data?

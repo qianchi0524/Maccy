@@ -105,7 +105,7 @@ struct ToolbarView: View {
   private var editItemEnabled: Bool {
     guard appState.navigator.selection.count == 1 else { return false }
     guard let item = appState.navigator.selection.first else { return false }
-    return item.hasPlainText || item.hasRichText || item.hasImage
+    return item.hasPlainText || item.hasImage || item.hasRichText
   }
 
   private var editableItem: HistoryItemDecorator? {

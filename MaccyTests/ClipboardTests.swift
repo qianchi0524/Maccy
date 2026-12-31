@@ -94,6 +94,55 @@ extension SharedStateTests {
       #expect(copies.count == 1)
     }
 
+    @Test("Whitespace with meaningful HTML keeps the original HTML for copying")
+    func whitespaceWithHTML() async throws {
+      Defaults[.enabledPasteboardTypes] = [.string, .html]
+      let html = Data("<b>foo &amp; bar</b><img src='https://example.invalid/a'>".utf8)
+      let copies = try await waitForCopies(after: {
+        pasteboard.declareTypes([.string, .html], owner: nil)
+        pasteboard.setString(" \n", forType: .string)
+        pasteboard.setData(html, forType: .html)
+      })
+      let item = try #require(copies.first)
+      #expect(item.htmlText == "foo & bar")
+      #expect(item.htmlData == html)
+      clipboard.copy(item)
+      #expect(pasteboard.data(forType: .html) == html)
+    }
+
+    @Test("Ignore whitespace with no visible HTML text", arguments: [
+      "", "<p> &nbsp; </p>", "<img src='https://example.invalid/a'>"
+    ])
+    func whitespaceWithEmptyHTML(html: String) async throws {
+      Defaults[.enabledPasteboardTypes] = [.string, .html]
+      let copies = try await waitForCopies(expectingCopy: false, after: {
+        pasteboard.declareTypes([.string, .html], owner: nil)
+        pasteboard.setString(" \t", forType: .string)
+        pasteboard.setData(Data(html.utf8), forType: .html)
+      })
+      #expect(copies.isEmpty)
+    }
+
+    @Test("Only enabled TIFF keeps whitespace with image-only HTML", arguments: [true, false])
+    func whitespaceWithImage(enabled: Bool) async throws {
+      Defaults[.enabledPasteboardTypes] = enabled ? [.string, .html, .tiff] : [.string, .html]
+      let tiff = try #require(image.tiffRepresentation)
+      let html = Data("<img src='https://example.invalid/a'>".utf8)
+      let copies = try await waitForCopies(expectingCopy: enabled, after: {
+        pasteboard.declareTypes([.string, .html, .tiff], owner: nil)
+        pasteboard.setString(" \n", forType: .string)
+        pasteboard.setData(html, forType: .html)
+        pasteboard.setData(tiff, forType: .tiff)
+      })
+      if enabled {
+        let item = try #require(copies.first)
+        #expect(item.imageData == tiff)
+        #expect(item.htmlData == html)
+      } else {
+        #expect(copies.isEmpty)
+      }
+    }
+
     @Test("Ignore events is enabled")
     func ignoreEventsIsEnabled() async throws {
       Defaults[.ignoreEvents] = true
