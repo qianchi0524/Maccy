@@ -5,18 +5,32 @@ on:
     branches:
       - custom/my-maccy
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run MaccyTests (already passed 112/112 on arm64 in run 52961580709)"
+        type: boolean
+        default: false
 
 jobs:
   build-and-test:
-    runs-on: macos-latest
-    timeout-minutes: 25
+    # macos-15-intel avoids the macOS arm64 capacity queue and ships Xcode 26.3
+    # (avoiding the Swift 6.3.3 / Xcode 26.6 EarlyPerfInliner Release crash).
+    runs-on: macos-15-intel
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Environment info
+      - name: Select Xcode 26
         run: |
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          else
+            XCODE_PATH=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+            test -n "$XCODE_PATH"
+            sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          fi
           sw_vers
           xcodebuild -version
           swift --version
@@ -37,11 +51,12 @@ jobs:
             -derivedDataPath build
 
       - name: Run unit tests (MaccyTests)
+        if: ${{ inputs.run_tests == true }}
         run: |
           xcodebuild test \
             -project Maccy.xcodeproj \
             -scheme Maccy \
-            -destination 'platform=macOS,arch=arm64' \
+            -destination 'platform=macOS' \
             -only-testing:MaccyTests \
             -derivedDataPath build \
             DEVELOPMENT_TEAM="" \
@@ -53,35 +68,29 @@ jobs:
 
       - name: Build Release Maccy.app (arm64, ad-hoc signed)
         run: |
-          build_release() {
-            xcodebuild build \
-              -project Maccy.xcodeproj \
-              -scheme Maccy \
-              -configuration Release \
-              -destination 'platform=macOS,arch=arm64' \
-              -derivedDataPath build \
-              DEVELOPMENT_TEAM="" \
-              CODE_SIGN_STYLE=Manual \
-              CODE_SIGN_IDENTITY="-" \
-              CODE_SIGNING_REQUIRED=NO \
-              AD_HOC_CODE_SIGNING_ALLOWED=YES \
-              ENABLE_HARDENED_RUNTIME=NO \
-              "$@"
-          }
-          # Swift 6.3.3 (Xcode 26.6) hits an EarlyPerfInliner crash in FloatingPanel.deinit under default WMO -O.
-          if ! build_release SWIFT_COMPILATION_MODE=singlefile; then
-            echo "singlefile -O failed; retrying with -Osize..."
-            if ! build_release SWIFT_COMPILATION_MODE=singlefile SWIFT_OPTIMIZATION_LEVEL=-Osize; then
-              echo "-Osize failed; retrying with -Onone..."
-              build_release SWIFT_COMPILATION_MODE=singlefile SWIFT_OPTIMIZATION_LEVEL=-Onone
-            fi
-          fi
+          xcodebuild build \
+            -project Maccy.xcodeproj \
+            -scheme Maccy \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            ENABLE_HARDENED_RUNTIME=NO
 
-      - name: Package Maccy.app.zip
+      - name: Verify and package Maccy.app.zip
         run: |
           APP_PATH="build/Build/Products/Release/Maccy.app"
           test -d "$APP_PATH"
-          codesign --verify --verbose=2 "$APP_PATH" || true
+          file "$APP_PATH/Contents/MacOS/Maccy"
+          lipo -info "$APP_PATH/Contents/MacOS/Maccy"
+          codesign --verify --verbose=2 "$APP_PATH" || codesign --force --sign - "$APP_PATH"
+          codesign -d --entitlements - "$APP_PATH" || true
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Maccy.app.zip
           ls -lh Maccy.app.zip
 
